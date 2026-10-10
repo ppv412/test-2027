@@ -1,0 +1,65 @@
+name: make-video
+
+on:
+  schedule:
+    - cron: "0 14 * * *"      # every day 14:00 UTC - change as you like
+  workflow_dispatch:           # run manually from the Actions tab
+
+permissions:
+  contents: write              # needed to commit data/history.json
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-liberation
+
+      - name: Python packages
+        run: pip install -r requirements.txt
+
+      - name: Make video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
+          TTS_MODEL: ${{ vars.TTS_MODEL }}
+          TTS_VOICE: ${{ vars.TTS_VOICE }}
+          NICHE: ${{ vars.NICHE }}                       # empty = alternate animals / ancient places
+          NARRATE: ${{ vars.NARRATE }}                   # "1" = also read the text aloud (default: silent)
+          TARGET_SECONDS: ${{ vars.TARGET_SECONDS }}     # default 65
+          TIKTOK_MODE: ${{ vars.TIKTOK_MODE }}           # draft (default) | direct
+          REVIEW_FIRST: ${{ vars.REVIEW_FIRST }}         # "1" = make the video but do NOT post it
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY }}
+          GH_PAT: ${{ secrets.GH_PAT }}                  # optional: lets the bot save a rotated refresh token
+        run: python src/main.py
+
+      - name: Save video + script
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-video
+          path: |
+            output/*.mp4
+            output/script_*.json
+            output/caption_*.txt
+            output/photo_stats_*.json
+          retention-days: 14
+
+      - name: Remember the topic (avoids repeats)
+        if: success()
+        run: |
+          git config user.name "video-bot"
+          git config user.email "video-bot@users.noreply.github.com"
+          git add data/history.json
+          git diff --cached --quiet || (git commit -m "history: new topic" && git push)

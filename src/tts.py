@@ -12,28 +12,26 @@ def _run(cmd):
 def _gemini_pcm(text: str) -> bytes:
     from google import genai
     from google.genai import types
+    import gemini_retry
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    last = None
-    for attempt in range(5):
-        try:
-            resp = client.models.generate_content(
-                model=C.TTS_MODEL,
-                contents=f"{C.TTS_STYLE}: {text}",
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(
-                        voice_config=types.VoiceConfig(
-                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=C.TTS_VOICE)
-                        )
-                    ),
+
+    def one(model):
+        resp = client.models.generate_content(
+            model=model,
+            contents=f"{C.TTS_STYLE}: {text}",
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=C.TTS_VOICE)
+                    )
                 ),
-            )
-            return resp.candidates[0].content.parts[0].inline_data.data
-        except Exception as e:  # preview models have tight rate limits
-            last = e
-            time.sleep(4 * (attempt + 1))
-    raise RuntimeError(f"Gemini TTS failed: {last}")
+            ),
+        )
+        return resp.candidates[0].content.parts[0].inline_data.data
+
+    return gemini_retry.call(C.TTS_MODELS, one, "voice")
 
 
 def _fake_wav(text: str, path: str):

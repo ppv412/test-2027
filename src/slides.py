@@ -26,12 +26,12 @@ def plan_durations(slides, voice_durs=None):
 
 def segment(src, dur, out, rng):
     n = max(1, round(dur * C.FPS))
-    base = f"fps={C.FPS},eq=brightness=-0.16:saturation=1.08,vignette=PI/5,format=yuv420p"
+    base = f"fps={C.FPS},eq=brightness={C.BRIGHTNESS}:saturation=1.08,format=yuv420p"
     enc = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-frames:v", str(n), out]
     if src:
         zoom_in = rng.random() < 0.5
         z = "min(zoom+0.0007,1.2)" if zoom_in else "if(eq(on,0),1.2,max(zoom-0.0007,1.0))"
-        vf = (f"scale=-2:{C.H * 2}:force_original_aspect_ratio=increase,crop={C.W * 2}:{C.H * 2},"
+        vf = (f"scale={C.W * 2}:{C.H * 2}:force_original_aspect_ratio=increase,crop={C.W * 2}:{C.H * 2},"
               f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n}:s={C.W}x{C.H}:fps={C.FPS},{base}")
         _run(["ffmpeg", "-y", "-loop", "1", "-i", src, "-vf", vf, *enc])
     else:
@@ -102,7 +102,7 @@ def text_sprite(slide, label, font_path):
     h = lab_h + lh * len(lines) + pad * 2 + stroke
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=34, fill=(0, 0, 0, 125))
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=34, fill=(0, 0, 0, C.BOX_ALPHA))
     y = pad
     if label:
         lw = lab_font.getlength(label)

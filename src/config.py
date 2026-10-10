@@ -34,8 +34,10 @@ FONT_SIZE = 82
 HOOK_FONT_SIZE = 96
 TEXT_COLOR = (255, 255, 255)
 LABEL_COLOR = (255, 214, 0)
-TEXT_Y = 0.60             # vertical centre of the text block (fraction of height) - clear of TikTok's bottom UI
-PEXELS_SIZE = env("PEXELS_SIZE", "large2x")
+TEXT_Y = float(env("TEXT_Y", "0.27"))        # vertical centre of the text block (fraction of height): 0.27 = upper third, clear of TikTok's UI
+BOX_ALPHA = int(env("BOX_ALPHA", "55"))      # darkness of the box behind the text, 0 (none) - 255 (solid)
+BRIGHTNESS = float(env("PHOTO_BRIGHTNESS", "-0.03"))   # 0 = original photo, negative = darker
+PEXELS_SIZE = env("PEXELS_SIZE", "original")   # original = sharpest; use large2x for smaller downloads
 
 # ---- TikTok posting ----
 # "draft" = the video lands in your TikTok app inbox so you add a sound + caption there (30 s/day).
@@ -43,3 +45,6 @@ PEXELS_SIZE = env("PEXELS_SIZE", "large2x")
 TIKTOK_MODE = env("TIKTOK_MODE", "draft")
 TIKTOK_PRIVACY = env("TIKTOK_PRIVACY", "SELF_ONLY")   # direct mode only; PUBLIC_TO_EVERYONE only after TikTok audits your app
 AI_LABEL = True                                        # narrator + footage selection are AI -> label as AI-generated
+
+# ---- Telegram (optional): caption + hashtags are sent to you after every video ----
+TELEGRAM_SEND_VIDEO = env("TELEGRAM_SEND_VIDEO", "0") == "1"   # 1 = also send the video file

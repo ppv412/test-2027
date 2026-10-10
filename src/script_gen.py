@@ -28,23 +28,20 @@ Return ONLY JSON: {{"verdict": "ok" | "fix" | "reject", "notes": "short", "scrip
 Use "ok" only if every claim is accurate as written. Use "reject" if too many facts cannot be verified."""
 
 
-def _json_call(prompt, temperature=0.9):
+def _json_call(prompt):
     from google import genai
     from google.genai import types
+    import gemini_retry
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    last = None
-    for attempt in range(4):
-        try:
-            r = client.models.generate_content(
-                model=C.TEXT_MODEL, contents=prompt,
-                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=temperature))
-            txt = re.sub(r"^```(?:json)?|```$", "", r.text.strip(), flags=re.M).strip()
-            return json.loads(txt)
-        except Exception as e:
-            last = e
-            time.sleep(3 * (attempt + 1))
-    raise RuntimeError(f"Gemini text call failed: {last}")
+
+    def one(model):
+        r = client.models.generate_content(model=model, contents=prompt,
+                                           config=types.GenerateContentConfig(response_mime_type="application/json"))
+        txt = re.sub(r"^```(?:json)?|```$", "", (r.text or "").strip(), flags=re.M).strip()
+        return json.loads(txt)
+
+    return gemini_retry.call(C.TEXT_MODELS, one, "script")
 
 
 def validate(s):
@@ -67,7 +64,7 @@ def generate_script(history_titles, theme, forced_topic=None):
             print(f"[script] attempt {attempt+1}: draft failed validation, retrying")
             continue
         check = _json_call(CHECK_PROMPT.format(script=json.dumps(draft, ensure_ascii=False),
-                                               smin=C.SLIDES[0], smax=C.SLIDES[1]), temperature=0.2)
+                                               smin=C.SLIDES[0], smax=C.SLIDES[1]))
         verdict = check.get("verdict")
         print(f"[script] fact-check: {verdict} - {check.get('notes', '')}")
         if verdict == "ok":

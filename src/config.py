@@ -19,9 +19,21 @@ FADE = 0.35               # text fade-in (s)
 NARRATE = env("NARRATE", "0") == "1"   # 1 = also read the text aloud with Gemini TTS (default: silent, add music in TikTok)
 
 # ---- Gemini (Google AI Studio) ----
-# Model names change; override with GitHub variables / env vars if one is retired.
-TEXT_MODEL = env("GEMINI_TEXT_MODEL", "gemini-3.7-flash")
-TTS_MODEL = env("TTS_MODEL", "gemini-3.1-flash-tts-preview")
+def _models(var, legacy_var, default):
+    """Comma-separated list, best model first. A single legacy variable (if set) is tried first."""
+    lst = [m.strip() for m in env(var, default).split(",") if m.strip()]
+    first = os.environ.get(legacy_var)
+    return ([first] + [m for m in lst if m != first]) if first else lst
+
+# Fallback chain: every model gets 1 try + GEMINI_RETRIES retries (GEMINI_RETRY_WAIT seconds apart), then the next model is used.
+# Model ids change/retire - edit these lists (or set the GitHub variables) when Google announces new ones.
+TEXT_MODELS = _models("GEMINI_TEXT_MODELS", "GEMINI_TEXT_MODEL",
+                      "gemini-3.1-pro-preview,gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite")
+TTS_MODELS = _models("TTS_MODELS", "TTS_MODEL",
+                     "gemini-3.1-flash-tts-preview,gemini-2.5-pro-preview-tts,gemini-2.5-flash-preview-tts")
+GEMINI_RETRIES = int(env("GEMINI_RETRIES", "3"))
+GEMINI_RETRY_WAIT = float(env("GEMINI_RETRY_WAIT", "20"))
+GEMINI_STICKY = env("GEMINI_STICKY", "0") == "1"   # 1 = after a model failed, later calls in the same run start from the model that worked
 TTS_VOICE = env("TTS_VOICE", "Charon")     # try: Algenib (gravelly), Orus, Alnilam, Fenrir ...
 TTS_STYLE = env("TTS_STYLE", "Say in a gripping, calm, slightly mysterious documentary-narrator voice at a brisk, engaging pace")
 

@@ -78,12 +78,18 @@ def main():
     for t in [*script.get("hashtags", []), *C.HASHTAGS_EXTRA.split()]:
         if t.lower() not in seen:
             seen.add(t.lower()); tags.append(t)
-    caption = f"{script.get('caption', script['title'])} {' '.join(tags)}".strip()
-    open(os.path.join(ROOT, "output", f"caption_{stamp}.txt"), "w", encoding="utf-8").write(caption + "\n")
+    desc = script.get("caption", script["title"]).strip()
+    if any(x["source"] == "pexels" for x in stats):          # Pexels API terms: credit Pexels where the photos are shown
+        desc += " Photos: Pexels (pexels.com)"
+    hashtags = " ".join(tags)
+    caption = f"{desc} {hashtags}".strip()
+    open(os.path.join(ROOT, "output", f"caption_{stamp}.txt"), "w", encoding="utf-8").write(f"{desc}\n\n{hashtags}\n")
     print("[caption]", caption)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        open(summary, "a", encoding="utf-8").write(f"### {script['title']}\n\nCaption to paste in TikTok:\n\n```\n{caption}\n```\n")
+        open(summary, "a", encoding="utf-8").write(f"### {script['title']}\n\nCaption to paste in TikTok:\n\n```\n{desc}\n\n{hashtags}\n```\n")
+    import telegram
+    telegram.send(script["title"], desc, hashtags, out, C.TELEGRAM_SEND_VIDEO)
     skip = args.no_upload or os.environ.get("REVIEW_FIRST") == "1" or not os.environ.get("TIKTOK_REFRESH_TOKEN")
     if skip:
         print("[tiktok] upload skipped (--no-upload / REVIEW_FIRST=1 / no TIKTOK_REFRESH_TOKEN)")

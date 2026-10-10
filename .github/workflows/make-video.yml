@@ -29,8 +29,11 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-          GEMINI_TEXT_MODEL: ${{ vars.GEMINI_TEXT_MODEL }}
-          TTS_MODEL: ${{ vars.TTS_MODEL }}
+          GEMINI_TEXT_MODELS: ${{ vars.GEMINI_TEXT_MODELS }}   # optional: comma-separated, best model first
+          TTS_MODELS: ${{ vars.TTS_MODELS }}                   # optional: comma-separated, best model first
+          GEMINI_RETRIES: ${{ vars.GEMINI_RETRIES }}           # default 3 retries per model
+          GEMINI_RETRY_WAIT: ${{ vars.GEMINI_RETRY_WAIT }}     # default 20 seconds
+          GEMINI_STICKY: ${{ vars.GEMINI_STICKY }}             # "1" = once a model failed, later calls in the same run start from the working one
           TTS_VOICE: ${{ vars.TTS_VOICE }}
           NICHE: ${{ vars.NICHE }}                       # empty = alternate animals / ancient places
           NARRATE: ${{ vars.NARRATE }}                   # "1" = also read the text aloud (default: silent)

@@ -42,6 +42,11 @@ jobs:
           TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
           TIKTOK_PRIVACY: ${{ vars.TIKTOK_PRIVACY }}
           GH_PAT: ${{ secrets.GH_PAT }}                  # optional: lets the bot save a rotated refresh token
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_SEND_VIDEO: ${{ vars.TELEGRAM_SEND_VIDEO }}   # "1" = also send the video file
+          TEXT_Y: ${{ vars.TEXT_Y }}                     # 0.27 default (upper third); 0.5 = middle; 0.7 = lower
+          BOX_ALPHA: ${{ vars.BOX_ALPHA }}               # 0-255, default 55
         run: python src/main.py
 
       - name: Save video + script

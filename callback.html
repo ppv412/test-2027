@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TikTok login result</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.6}
+pre{white-space:pre-wrap;word-break:break-all;background:#f2f2f2;padding:12px;border-radius:8px;display:none}
+button{display:none;padding:8px 14px}
+</style>
+</head>
+<body>
+<h1>TikTok login result</h1>
+<p id="msg">Reading the address...</p>
+<pre id="code"></pre>
+<button id="copy">Copy code</button>
+<p style="font-size:.9rem;color:#666">This page works only in your browser and sends nothing anywhere. Never share the code.</p>
+<script>
+var p = new URLSearchParams(location.search);
+var code = p.get("code"), err = p.get("error");
+var msg = document.getElementById("msg");
+var box = document.getElementById("code");
+var btn = document.getElementById("copy");
+if (code) {
+  msg.textContent = "Success. Copy this code:";
+  box.textContent = code;
+  box.style.display = "block";
+  btn.style.display = "inline-block";
+  btn.onclick = function () {
+    navigator.clipboard.writeText(code).then(function () { btn.textContent = "Copied"; });
+  };
+} else if (err) {
+  msg.textContent = "TikTok returned an error: " + err + " " + (p.get("error_description") || "");
+} else {
+  msg.textContent = "No code in the address. Start the login from the TikTok authorize link.";
+}
+</script>
+</body>
+</html>

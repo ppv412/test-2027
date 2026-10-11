@@ -12,9 +12,11 @@ HASHTAGS_EXTRA = env("TT_HASHTAGS", "#fyp #facts #didyouknow #mindblown")
 # ---- Video ----
 W, H, FPS = 1080, 1920, 30
 TARGET_SECONDS = float(env("TARGET_SECONDS", "65"))   # total video length (60-70 s wanted)
-MIN_SLIDE = 4.0           # shortest time a slide stays on screen (s)
-SLIDES = (10, 12)         # hook + facts + closing question
-WORDS = (120, 185)        # total words on screen
+MIN_SLIDE = 3.2           # shortest time a slide stays on screen (s)
+SLIDES = (12, 14)         # hook + facts + closing question
+WORDS = (105, 165)        # total words on screen (short lines read faster)
+PHOTOS_PER_SLIDE = int(env("PHOTOS_PER_SLIDE", "2"))   # 2 = picture changes in the middle of every slide (faster rhythm)
+PROGRESS_BAR = env("PROGRESS_BAR", "1") == "1"
 FADE = 0.35               # text fade-in (s)
 NARRATE = env("NARRATE", "0") == "1"   # 1 = also read the text aloud with Gemini TTS (default: silent, add music in TikTok)
 
@@ -42,12 +44,16 @@ VOICE_PITCH = float(env("VOICE_PITCH", "1.0"))   # <1 = deeper (e.g. 0.92). 1.0 
 VOICE_ECHO = env("VOICE_ECHO", "0") == "1"       # add a light echo
 
 # ---- Slide text ----
-FONT_SIZE = 82
-HOOK_FONT_SIZE = 96
+FONT_SIZE = 96
+HOOK_FONT_SIZE = 108
 TEXT_COLOR = (255, 255, 255)
 LABEL_COLOR = (255, 214, 0)
+HILITE_COLOR = (255, 214, 0)   # the shocking words of each fact
 TEXT_Y = float(env("TEXT_Y", "0.27"))        # vertical centre of the text block (fraction of height): 0.27 = upper third, clear of TikTok's UI
-BOX_ALPHA = int(env("BOX_ALPHA", "55"))      # darkness of the box behind the text, 0 (none) - 255 (solid)
+BOX_ALPHA = int(env("BOX_ALPHA", "0"))       # box behind the text, 0 (none, default) - 255 (solid)
+SCRIM = float(env("SCRIM", "0.6"))           # soft dark gradient at the top for readability, 0 (off) - 1
+SCRIM_HEIGHT = 0.5                           # how far down the gradient reaches (fraction of height)
+TEXT_ANIM = 40                               # text slides up this many pixels while it fades in
 BRIGHTNESS = float(env("PHOTO_BRIGHTNESS", "-0.03"))   # 0 = original photo, negative = darker
 PEXELS_SIZE = env("PEXELS_SIZE", "original")   # original = sharpest; use large2x for smaller downloads
 

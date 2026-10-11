@@ -24,7 +24,7 @@ def main():
     # 1) script
     script = script_gen.fake_script() if args.dry_run else script_gen.generate_script([i["title"] for i in items], theme, args.topic)
     sl = script["slides"]
-    clean = [re.sub(r"^\s*FACT\s*:?\s*", "", s["text"], flags=re.I) for s in sl]
+    clean = [S.clean_text(s["text"]) for s in sl]
     print(f"[script] {script['title']}  ({len(sl)} slides, {sum(len(t.split()) for t in clean)} words)")
     os.makedirs(os.path.join(ROOT, "output"), exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -39,24 +39,31 @@ def main():
     total = sum(durs)
     print(f"[timeline] {len(sl)} slides, {total:.1f}s")
 
-    # 3) photos
-    used, paths, stats = set(), [], []
+    # 3) photos: 1-2 per slide (a second picture in the middle of the slide keeps the rhythm fast)
+    used, stats, slide_photos = set(), [], []
     local = photos.local_images(ROOT)
     rng.shuffle(local)
     photo_dir = os.path.join(work, "photos")
     os.makedirs(photo_dir, exist_ok=True)
+    li = 0
     for i, s in enumerate(sl):
-        p, tot = photos.find_photo(s.get("photo", "nature"), photo_dir, used, rng)
-        how = "pexels" if p else ("local" if local else "dark")
-        if not p and local:
-            p = local[i % len(local)]
-        stats.append({"query": s.get("photo"), "source": how, "pexels_total_results": tot})
-        print(f"[photos] {i:02d} '{s.get('photo')}' -> {how}" + (f" ({tot} results)" if tot is not None else ""))
-        paths.append(p)
+        queries = [s.get("photo", "nature")]
+        if C.PHOTOS_PER_SLIDE > 1:
+            queries.append(s.get("photo2") or s.get("photo", "nature"))
+        plist = []
+        for q in queries:
+            p, tot = photos.find_photo(q, photo_dir, used, rng)
+            how = "pexels" if p else ("local" if local else "dark")
+            if not p and local:
+                p = local[li % len(local)]; li += 1
+            stats.append({"slide": i, "query": q, "source": how, "pexels_total_results": tot})
+            print(f"[photos] {i:02d} '{q}' -> {how}" + (f" ({tot} results)" if tot is not None else ""))
+            plist.append(p)
+        slide_photos.append(plist)
     json.dump({"theme": theme, "photos": stats}, open(os.path.join(ROOT, "output", f"photo_stats_{stamp}.json"), "w"), indent=1)
 
-    # 4) background + text
-    bg = S.build_background(paths, durs, os.path.join(work, "seg"), os.path.join(work, "bg.mp4"), rng)
+    # 4) background + text + progress bar
+    bg = S.build_background(slide_photos, starts, durs, os.path.join(work, "seg"), os.path.join(work, "bg.mp4"), rng)
     events = S.frame_events(sl, starts, durs, total, ROOT)
     silent_video = os.path.join(work, "silent.mp4")
     frames = render.composite(bg, events, silent_video)

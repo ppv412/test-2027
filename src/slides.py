@@ -1,4 +1,4 @@
-"""Slides: Ken Burns photo segments (ffmpeg) + text overlay sprites with fade-in."""
+"""Slides: Ken Burns photo segments (ffmpeg, 2 photos per slide, top scrim) + animated text with highlighted key words."""
 import glob, os, re, subprocess
 from PIL import Image, ImageDraw, ImageFont
 import config as C
@@ -15,43 +15,78 @@ def _run(cmd):
         raise RuntimeError(r.stderr[-1500:])
 
 
+def clean_text(t):
+    """Remove 'FACT:' / '3.' / '#3' prefixes - the numbered label is drawn separately."""
+    t = re.sub(r"^\s*FACT\s*#?\d*\s*[:.)-]?\s*", "", t, flags=re.I)
+    t = re.sub(r"^\s*#?\d+\s*[.):-]\s+", "", t)
+    return t.strip()
+
+
 def plan_durations(slides, voice_durs=None):
     """Slide time ~ proportional to its word count, total = TARGET_SECONDS. With narration: at least voice + 0.9 s."""
-    w = [len(s["text"].split()) + 5 for s in slides]
+    w = [len(clean_text(s["text"]).split()) + 5 for s in slides]
     durs = [max(C.MIN_SLIDE, C.TARGET_SECONDS * x / sum(w)) for x in w]
     if voice_durs:
         durs = [max(d, v + 0.9) for d, v in zip(durs, voice_durs)]
     return durs
 
 
-def segment(src, dur, out, rng):
-    n = max(1, round(dur * C.FPS))
-    base = f"fps={C.FPS},eq=brightness={C.BRIGHTNESS}:saturation=1.08,format=yuv420p"
-    enc = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-frames:v", str(n), out]
+# ------------------------------------------------------------------ background
+def make_scrim(workdir):
+    """Soft dark gradient over the top part of the picture (readable text without an ugly box)."""
+    if C.SCRIM <= 0:
+        return None
+    import numpy as np
+    h = int(C.H * C.SCRIM_HEIGHT)
+    alpha = (255 * C.SCRIM * (1 - np.arange(h) / h) ** 1.4).astype(np.uint8)
+    arr = np.zeros((h, C.W, 4), dtype=np.uint8)
+    arr[:, :, 3] = alpha[:, None]
+    img = Image.fromarray(arr, "RGBA")
+    path = os.path.join(workdir, "scrim.png")
+    img.save(path)
+    return path
+
+
+def segment(src, n_frames, out, scrim, zoom_in):
+    base = f"fps={C.FPS},eq=brightness={C.BRIGHTNESS}:saturation=1.08"
     if src:
-        zoom_in = rng.random() < 0.5
-        z = "min(zoom+0.0007,1.2)" if zoom_in else "if(eq(on,0),1.2,max(zoom-0.0007,1.0))"
+        z = "min(zoom+0.0009,1.22)" if zoom_in else "if(eq(on,0),1.22,max(zoom-0.0009,1.0))"
         vf = (f"scale={C.W * 2}:{C.H * 2}:force_original_aspect_ratio=increase,crop={C.W * 2}:{C.H * 2},"
-              f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n}:s={C.W}x{C.H}:fps={C.FPS},{base}")
-        _run(["ffmpeg", "-y", "-loop", "1", "-i", src, "-vf", vf, *enc])
+              f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n_frames}:s={C.W}x{C.H}:fps={C.FPS},{base}")
+        inp = ["-loop", "1", "-i", src]
     else:
-        _run(["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0x0d0d14:s={C.W}x{C.H}:r={C.FPS}",
-              "-vf", f"noise=alls=14:allf=t,{base}", *enc])
+        vf = f"noise=alls=14:allf=t,{base}"
+        inp = ["-f", "lavfi", "-i", f"color=c=0x0d0d14:s={C.W}x{C.H}:r={C.FPS}"]
+    if scrim:
+        inp += ["-i", scrim]
+        fc = f"[0:v]{vf}[a];[a][1:v]overlay=0:0:format=auto,format=yuv420p[v]"
+    else:
+        fc = f"[0:v]{vf},format=yuv420p[v]"
+    _run(["ffmpeg", "-y", *inp, "-filter_complex", fc, "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast",
+          "-crf", "20", "-frames:v", str(n_frames), out])
 
 
-def build_background(photo_paths, durs, workdir, out_path, rng):
+def build_background(slide_photos, starts, durs, workdir, out_path, rng):
+    """slide_photos: per slide a list of 1-2 photo paths (None = dark texture). Frame counts are computed from
+    cumulative times so text and pictures never drift apart."""
     os.makedirs(workdir, exist_ok=True)
+    scrim = make_scrim(workdir)
     segs = []
-    for i, (p, d) in enumerate(zip(photo_paths, durs)):
-        out = os.path.join(workdir, f"seg_{i}.mp4")
-        segment(p, d, out, rng)
-        segs.append(out)
+    for i, (plist, t0, d) in enumerate(zip(slide_photos, starts, durs)):
+        k = len(plist)
+        for j, p in enumerate(plist):
+            a, b = t0 + d * j / k, t0 + d * (j + 1) / k
+            n = max(1, round(b * C.FPS) - round(a * C.FPS))
+            out = os.path.join(workdir, f"seg_{i}_{j}.mp4")
+            segment(p, n, out, scrim, zoom_in=((j + i) % 2 == 0))
+            segs.append(out)
     lst = os.path.join(workdir, "segments.txt")
     open(lst, "w").write("".join(f"file '{p}'\n" for p in segs))
     _run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out_path])
     return out_path
 
 
+# ------------------------------------------------------------------ text
 def find_font(root):
     cands = sorted(glob.glob(os.path.join(root, "assets/fonts/*.[to]tf")))
     cands += [p for p in FALLBACK if os.path.exists(p)]
@@ -60,57 +95,88 @@ def find_font(root):
     return cands[0]
 
 
-def _wrap(text, font, max_w):
-    lines, cur = [], ""
-    for w in text.split():
-        t = (cur + " " + w).strip()
-        if font.getlength(t) <= max_w or not cur:
-            cur = t
+def _norm(w):
+    return re.sub(r"\W", "", w).lower()
+
+
+class Tok(str):
+    """A word with its own identity, so the highlighted occurrence can be told apart from identical words."""
+
+
+def _highlight(tokens, key):
+    """ids of the tokens to highlight: the first exact run of the key words; fallback = first number; else nothing."""
+    kt = [_norm(w) for w in key.split() if _norm(w)]
+    nt = [_norm(t) for t in tokens]
+    if kt:
+        for i in range(len(nt) - len(kt) + 1):
+            if nt[i:i + len(kt)] == kt:
+                return {id(t) for t in tokens[i:i + len(kt)]}
+    for t in tokens:
+        if any(ch.isdigit() for ch in t):
+            return {id(t)}
+    return set()
+
+
+def _wrap(tokens, font, max_w):
+    lines, cur = [], []
+    for t in tokens:
+        trial = " ".join(cur + [t])
+        if font.getlength(trial) <= max_w or not cur:
+            cur.append(t)
         else:
-            lines.append(cur); cur = w
+            lines.append(cur); cur = [t]
     if cur:
         lines.append(cur)
     return lines
 
 
-def _label(slide, idx, fact_no):
-    if slide.get("role") == "hook":
+def _label(slide, fact_no):
+    role = slide.get("role")
+    if role == "hook":
         return None
-    if slide.get("role") == "outro":
+    if role == "outro":
         return "YOUR TURN"
     return f"FACT #{fact_no}"
 
 
 def text_sprite(slide, label, font_path):
     hook = slide.get("role") == "hook"
-    text = re.sub(r"^\s*FACT\s*:?\s*", "", slide["text"], flags=re.I)       # label is drawn separately
+    text = clean_text(slide["text"])
+    tokens = [Tok(w) for w in text.split()]
+    hl = _highlight(tokens, str(slide.get("key", "")))
     size = C.HOOK_FONT_SIZE if hook else C.FONT_SIZE
     max_w = int(C.W * 0.84)
     while True:
         font = ImageFont.truetype(font_path, size)
-        lines = _wrap(text, font, max_w)
-        if len(lines) <= (6 if hook else 7) or size <= 46:
+        lines = _wrap(tokens, font, max_w)
+        if len(lines) <= 5 or size <= 56:
             break
-        size = int(size * 0.92)
-    stroke = max(5, size // 12)
+        size = int(size * 0.93)
+    stroke = max(6, size // 9)
     asc, desc = font.getmetrics()
-    lh = int((asc + desc) * 1.12)
-    lab_font = ImageFont.truetype(font_path, int(size * 0.62))
-    lab_h = int(lab_font.getmetrics()[0] * 1.5) if label else 0
-    pad = 38
-    w = int(max(font.getlength(l) for l in lines)) + pad * 2 + stroke * 2
+    lh = int((asc + desc) * 1.1)
+    space = font.getlength(" ")
+    lab_font = ImageFont.truetype(font_path, int(size * 0.72))
+    lab_h = int((lab_font.getmetrics()[0] + 10) * 1.25) if label else 0
+    pad = 30 if C.BOX_ALPHA > 0 else 12
+    widths = [sum(font.getlength(t) for t in ln) + space * (len(ln) - 1) for ln in lines]
+    w = int(max(widths)) + (pad + stroke) * 2
     h = lab_h + lh * len(lines) + pad * 2 + stroke
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=34, fill=(0, 0, 0, C.BOX_ALPHA))
+    if C.BOX_ALPHA > 0:
+        d.rounded_rectangle((0, 0, w - 1, h - 1), radius=34, fill=(0, 0, 0, C.BOX_ALPHA))
     y = pad
     if label:
         lw = lab_font.getlength(label)
-        d.text(((w - lw) / 2, y), label, font=lab_font, fill=C.LABEL_COLOR, stroke_width=3, stroke_fill=(0, 0, 0))
+        d.text(((w - lw) / 2, y), label, font=lab_font, fill=C.LABEL_COLOR, stroke_width=max(4, stroke // 2), stroke_fill=(0, 0, 0))
         y += lab_h
-    for l in lines:
-        lw = font.getlength(l)
-        d.text(((w - lw) / 2, y), l, font=font, fill=C.TEXT_COLOR, stroke_width=stroke, stroke_fill=(0, 0, 0))
+    for ln, lw in zip(lines, widths):
+        x = (w - lw) / 2
+        for t in ln:
+            col = C.HILITE_COLOR if id(t) in hl else C.TEXT_COLOR
+            d.text((x, y), t, font=font, fill=col, stroke_width=stroke, stroke_fill=(0, 0, 0))
+            x += font.getlength(t) + space
         y += lh
     return img
 
@@ -122,21 +188,25 @@ def _faded(sp, a):
 
 
 def frame_events(slides, starts, durs, total, root):
-    """Per-frame (sprite, x, y) with a fade-in at the start of every slide."""
+    """Per-frame (sprite, x, y): text fades in and slides up at the start of every slide."""
     font = find_font(root)
     n_frames = int(total * C.FPS)
     ev = [None] * n_frames
     fade_frames = max(1, int(C.FADE * C.FPS))
     fact_no = 0
-    for i, (s, t0, d) in enumerate(zip(slides, starts, durs)):
+    for s, t0, d in zip(slides, starts, durs):
         if s.get("role") == "fact":
             fact_no += 1
-        sp = text_sprite(s, _label(s, i, fact_no), font)
+        sp = text_sprite(s, _label(s, fact_no), font)
         x = (C.W - sp.width) // 2
         y = int(C.H * C.TEXT_Y - sp.height / 2)
-        fades = [_faded(sp, (k + 1) / fade_frames) for k in range(fade_frames)]
-        f0, f1 = int(t0 * C.FPS), min(n_frames, int((t0 + d) * C.FPS))
+        anim = []
+        for k in range(fade_frames):
+            t = (k + 1) / fade_frames
+            ease = 1 - (1 - t) ** 3
+            anim.append((_faded(sp, ease), y + int(C.TEXT_ANIM * (1 - ease))))
+        f0, f1 = int(round(t0 * C.FPS)), min(n_frames, int(round((t0 + d) * C.FPS)))
         for f in range(f0, f1):
             k = f - f0
-            ev[f] = (fades[k] if k < fade_frames else sp, x, y)
+            ev[f] = (anim[k][0], x, anim[k][1]) if k < fade_frames else (sp, x, y)
     return ev

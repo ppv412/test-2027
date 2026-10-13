@@ -62,11 +62,11 @@ def main():
         slide_photos.append(plist)
     json.dump({"theme": theme, "photos": stats}, open(os.path.join(ROOT, "output", f"photo_stats_{stamp}.json"), "w"), indent=1)
 
-    # 4) background + text + progress bar
+    # 4) background + text + progress bar + channel name
     bg = S.build_background(slide_photos, starts, durs, os.path.join(work, "seg"), os.path.join(work, "bg.mp4"), rng)
     events = S.frame_events(sl, starts, durs, total, ROOT)
     silent_video = os.path.join(work, "silent.mp4")
-    frames = render.composite(bg, events, silent_video)
+    frames = render.composite(bg, events, silent_video, S.watermark(ROOT))
     print(f"[render] {frames} frames")
 
     # 5) audio (silence or narration) + mux

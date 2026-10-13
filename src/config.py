@@ -51,9 +51,14 @@ LABEL_COLOR = (255, 214, 0)
 HILITE_COLOR = (255, 214, 0)   # the shocking words of each fact
 TEXT_Y = float(env("TEXT_Y", "0.27"))        # vertical centre of the text block (fraction of height): 0.27 = upper third, clear of TikTok's UI
 BOX_ALPHA = int(env("BOX_ALPHA", "0"))       # box behind the text, 0 (none, default) - 255 (solid)
+TEXT_TOP_MIN = 0.145                          # text never starts above this height (keeps the channel name clear)
 SCRIM = float(env("SCRIM", "0.6"))           # soft dark gradient at the top for readability, 0 (off) - 1
 SCRIM_HEIGHT = 0.5                           # how far down the gradient reaches (fraction of height)
 TEXT_ANIM = 40                               # text slides up this many pixels while it fades in
+CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "@TrueFactsVault")   # faint watermark at the top of every video; set it to "-" to turn it off
+WATERMARK_OPACITY = float(env("WATERMARK_OPACITY", "0.45"))        # 0 (invisible) - 1 (solid)
+WATERMARK_SIZE = int(env("WATERMARK_SIZE", "46"))
+WATERMARK_Y = float(env("WATERMARK_Y", "0.088"))                   # vertical position (fraction of height), just under the progress bar
 BRIGHTNESS = float(env("PHOTO_BRIGHTNESS", "-0.03"))   # 0 = original photo, negative = darker
 PEXELS_SIZE = env("PEXELS_SIZE", "original")   # original = sharpest; use large2x for smaller downloads
 

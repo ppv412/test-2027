@@ -181,6 +181,23 @@ def text_sprite(slide, label, font_path):
     return img
 
 
+def watermark(root):
+    """Faint channel name for the top of the video -> (sprite, x, y) or None."""
+    name = (C.CHANNEL_NAME or "").strip()
+    if not name or name == "-":
+        return None
+    font = ImageFont.truetype(find_font(root), C.WATERMARK_SIZE)
+    stroke = max(2, C.WATERMARK_SIZE // 16)
+    l, t, r, b = font.getbbox(name, stroke_width=stroke)
+    w, h = r - l + stroke * 2 + 4, b - t + stroke * 2 + 4
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(img).text((stroke + 2 - l, stroke + 2 - t), name, font=font, fill=(255, 255, 255, 255),
+                             stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+    a = max(0.0, min(1.0, C.WATERMARK_OPACITY))
+    img.putalpha(img.getchannel("A").point(lambda v: int(v * a)))
+    return img, (C.W - w) // 2, int(C.H * C.WATERMARK_Y - h / 2)
+
+
 def _faded(sp, a):
     out = sp.copy()
     out.putalpha(sp.getchannel("A").point(lambda v: int(v * a)))
@@ -199,7 +216,7 @@ def frame_events(slides, starts, durs, total, root):
             fact_no += 1
         sp = text_sprite(s, _label(s, fact_no), font)
         x = (C.W - sp.width) // 2
-        y = int(C.H * C.TEXT_Y - sp.height / 2)
+        y = max(int(C.H * C.TEXT_Y - sp.height / 2), int(C.H * C.TEXT_TOP_MIN))   # tall blocks start lower, never under the channel name
         anim = []
         for k in range(fade_frames):
             t = (k + 1) / fade_frames

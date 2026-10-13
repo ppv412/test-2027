@@ -16,7 +16,7 @@ MIN_SLIDE = 3.2           # shortest time a slide stays on screen (s)
 SLIDES = (12, 14)         # hook + facts + closing question
 WORDS = (105, 165)        # total words on screen (short lines read faster)
 PHOTOS_PER_SLIDE = int(env("PHOTOS_PER_SLIDE", "2"))   # 2 = picture changes in the middle of every slide (faster rhythm)
-PROGRESS_BAR = env("PROGRESS_BAR", "1") == "1"
+PROGRESS_BAR = env("PROGRESS_BAR", "0") == "1"          # thin progress bar at the top (off by default; set PROGRESS_BAR=1 to turn it on)
 FADE = 0.35               # text fade-in (s)
 NARRATE = env("NARRATE", "0") == "1"   # 1 = also read the text aloud with Gemini TTS (default: silent, add music in TikTok)
 

@@ -5,7 +5,7 @@ from PIL import Image
 import config as C
 
 
-def composite(bg_path, frame_events, out_path):
+def composite(bg_path, frame_events, out_path, wm=None):
     fsize = C.W * C.H * 3
     n_total = max(1, len(frame_events))
     reader = subprocess.Popen(["ffmpeg", "-v", "error", "-i", bg_path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -22,17 +22,20 @@ def composite(bg_path, frame_events, out_path):
         if len(buf) < fsize:
             break
         ev = frame_events[f] if f < len(frame_events) else None
-        if ev or C.PROGRESS_BAR:
+        if ev or wm or C.PROGRESS_BAR:
             arr = np.frombuffer(buf, dtype=np.uint8).copy().reshape(C.H, C.W, 3)
             if C.PROGRESS_BAR:
                 fill = margin + int((C.W - 2 * margin) * min(1.0, (f + 1) / n_total))
                 track = arr[bar_y0:bar_y1, margin:C.W - margin].astype(np.uint16)
                 arr[bar_y0:bar_y1, margin:C.W - margin] = ((track * 55 + 255 * 100) // 155).astype(np.uint8)   # faint track
                 arr[bar_y0:bar_y1, margin:fill] = 255
-            if ev:
-                sp, x, y = ev
+            if ev or wm:
                 img = Image.fromarray(arr)
-                img.paste(sp, (x, y), sp)
+                if ev:
+                    sp, x, y = ev
+                    img.paste(sp, (x, y), sp)
+                if wm:
+                    img.paste(wm[0], (wm[1], wm[2]), wm[0])
                 arr = np.asarray(img)
             buf = arr.tobytes()
         writer.stdin.write(buf)

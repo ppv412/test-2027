@@ -16,9 +16,9 @@ def _run(cmd):
 
 
 def clean_text(t):
-    """Remove 'FACT:' / '3.' / '#3' prefixes - the numbered label is drawn separately."""
-    t = re.sub(r"^\s*FACT\s*#?\d*\s*[:.)-]?\s*", "", t, flags=re.I)
-    t = re.sub(r"^\s*#?\d+\s*[.):-]\s+", "", t)
+    """Remove 'FACT:' / 'واقعیت ۳:' / '3.' / '#3' prefixes - the numbered label is drawn separately."""
+    t = re.sub(r"^\s*(?:FACT|حقیقت|واقعیت)\s*(?:شماره\s*)?(?:#?[\d۰-۹]+\s*[:.)\-]?|:)\s*", "", t, flags=re.I)
+    t = re.sub(r"^\s*#?[\d۰-۹]+\s*[.):\-]\s+", "", t)
     return t.strip()
 
 
@@ -95,6 +95,37 @@ def find_font(root):
     return cands[0]
 
 
+def _digits(text):
+    return text.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")) if C.LANG == "fa" else text
+
+
+def _native_rtl():
+    """True when Pillow itself can shape + reorder Arabic-script text (libraqm + fribidi)."""
+    from PIL import features
+    return bool(features.check("raqm") and features.check("fribidi"))
+
+
+def _shaper():
+    """token -> string ready to draw. Identity when Pillow shapes text itself; otherwise arabic-reshaper + python-bidi."""
+    if not C.RTL or _native_rtl():
+        return str
+    try:
+        import arabic_reshaper
+        try:
+            from bidi import get_display
+        except ImportError:
+            from bidi.algorithm import get_display
+    except ImportError:
+        raise SystemExit("Persian text needs libraqm+fribidi or the pip packages arabic-reshaper and python-bidi")
+    return lambda t: get_display(arabic_reshaper.reshape(str(t)))
+
+
+def _font(path, size):
+    if C.RTL and not _native_rtl():
+        return ImageFont.truetype(path, size, layout_engine=ImageFont.Layout.BASIC)
+    return ImageFont.truetype(path, size)
+
+
 def _norm(w):
     return re.sub(r"\W", "", w).lower()
 
@@ -135,8 +166,8 @@ def _label(slide, fact_no):
     if role == "hook":
         return None
     if role == "outro":
-        return "YOUR TURN"
-    return f"FACT #{fact_no}"
+        return C.LABELS["outro"]
+    return _digits(C.LABELS["fact"].format(n=fact_no))
 
 
 def text_sprite(slide, label, font_path):
@@ -144,22 +175,35 @@ def text_sprite(slide, label, font_path):
     text = clean_text(slide["text"])
     tokens = [Tok(w) for w in text.split()]
     hl = _highlight(tokens, str(slide.get("key", "")))
+    shape = _shaper()
+    disp = {id(t): shape(t) for t in tokens}
     size = C.HOOK_FONT_SIZE if hook else C.FONT_SIZE
     max_w = int(C.W * 0.84)
     while True:
-        font = ImageFont.truetype(font_path, size)
-        lines = _wrap(tokens, font, max_w)
+        font = _font(font_path, size)
+        space = font.getlength(" ")
+
+        def line_w(ln):
+            return sum(font.getlength(disp[id(t)]) for t in ln) + space * (len(ln) - 1)
+
+        lines, cur = [], []
+        for t in tokens:                                   # greedy wrap in logical order
+            if cur and line_w(cur + [t]) > max_w:
+                lines.append(cur); cur = [t]
+            else:
+                cur.append(t)
+        if cur:
+            lines.append(cur)
         if len(lines) <= 5 or size <= 56:
             break
         size = int(size * 0.93)
     stroke = max(6, size // 9)
     asc, desc = font.getmetrics()
     lh = int((asc + desc) * 1.1)
-    space = font.getlength(" ")
-    lab_font = ImageFont.truetype(font_path, int(size * 0.72))
+    lab_font = _font(font_path, int(size * 0.72))
     lab_h = int((lab_font.getmetrics()[0] + 10) * 1.25) if label else 0
     pad = 30 if C.BOX_ALPHA > 0 else 12
-    widths = [sum(font.getlength(t) for t in ln) + space * (len(ln) - 1) for ln in lines]
+    widths = [line_w(ln) for ln in lines]
     w = int(max(widths)) + (pad + stroke) * 2
     h = lab_h + lh * len(lines) + pad * 2 + stroke
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -168,15 +212,25 @@ def text_sprite(slide, label, font_path):
         d.rounded_rectangle((0, 0, w - 1, h - 1), radius=34, fill=(0, 0, 0, C.BOX_ALPHA))
     y = pad
     if label:
-        lw = lab_font.getlength(label)
-        d.text(((w - lw) / 2, y), label, font=lab_font, fill=C.LABEL_COLOR, stroke_width=max(4, stroke // 2), stroke_fill=(0, 0, 0))
+        lab = shape(label)
+        lw = lab_font.getlength(lab)
+        d.text(((w - lw) / 2, y), lab, font=lab_font, fill=C.LABEL_COLOR, stroke_width=max(4, stroke // 2), stroke_fill=(0, 0, 0))
         y += lab_h
     for ln, lw in zip(lines, widths):
-        x = (w - lw) / 2
-        for t in ln:
-            col = C.HILITE_COLOR if id(t) in hl else C.TEXT_COLOR
-            d.text((x, y), t, font=font, fill=col, stroke_width=stroke, stroke_fill=(0, 0, 0))
-            x += font.getlength(t) + space
+        if C.RTL:                                          # first word at the right edge, then leftwards
+            x = (w + lw) / 2
+            for t in ln:
+                wd = font.getlength(disp[id(t)])
+                x -= wd
+                col = C.HILITE_COLOR if id(t) in hl else C.TEXT_COLOR
+                d.text((x, y), disp[id(t)], font=font, fill=col, stroke_width=stroke, stroke_fill=(0, 0, 0))
+                x -= space
+        else:
+            x = (w - lw) / 2
+            for t in ln:
+                col = C.HILITE_COLOR if id(t) in hl else C.TEXT_COLOR
+                d.text((x, y), disp[id(t)], font=font, fill=col, stroke_width=stroke, stroke_fill=(0, 0, 0))
+                x += font.getlength(disp[id(t)]) + space
         y += lh
     return img
 

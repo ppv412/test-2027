@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
 
       - name: System packages
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-liberation
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-liberation libfribidi0 libraqm0
 
       - name: Python packages
         run: pip install -r requirements.txt
@@ -28,6 +28,8 @@ jobs:
       - name: Make video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CONTENT_LANG: ${{ vars.CONTENT_LANG }}               # fa = Persian (default), en = English
+          CHANNEL_NAME: ${{ vars.CHANNEL_NAME }}               # faint name at the top of the video, e.g. @MyNewChannel ("-" = none)
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           GEMINI_TEXT_MODELS: ${{ vars.GEMINI_TEXT_MODELS }}   # optional: comma-separated, best model first
           TTS_MODELS: ${{ vars.TTS_MODELS }}                   # optional: comma-separated, best model first
@@ -49,7 +51,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_SEND_VIDEO: ${{ vars.TELEGRAM_SEND_VIDEO }}   # "1" = also send the video file
           TEXT_Y: ${{ vars.TEXT_Y }}                     # 0.27 default (upper third); 0.5 = middle; 0.7 = lower
-          BOX_ALPHA: ${{ vars.BOX_ALPHA }}               # 0-255, default 55
+          BOX_ALPHA: ${{ vars.BOX_ALPHA }}               # 0-255, default 0
         run: python src/main.py
 
       - name: Save video + script

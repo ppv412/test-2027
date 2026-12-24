@@ -3,11 +3,22 @@ import os
 def env(name, default):
     return os.environ.get(name) or default
 
+# ---- Language ----
+LANG = env("CONTENT_LANG", "fa").lower()        # "fa" = Persian (right-to-left), "en" = English
+RTL = LANG in ("fa", "ar", "he", "ur")
+
 # ---- Channel ----
 # Themes rotate run by run (A/B test!). Set NICHE to lock one theme.
-THEMES = ["bizarre and shocking animal facts", "mysterious ancient places and lost civilizations"]
+THEMES_BY_LANG = {
+    "fa": ["حقایق عجیب و شوکه‌کننده درباره حیوانات", "مکان‌های باستانی اسرارآمیز و تمدن‌های گم‌شده"],
+    "en": ["bizarre and shocking animal facts", "mysterious ancient places and lost civilizations"],
+}
+THEMES = THEMES_BY_LANG.get(LANG, THEMES_BY_LANG["en"])
 NICHE = os.environ.get("NICHE") or ""
-HASHTAGS_EXTRA = env("TT_HASHTAGS", "#fyp #facts #didyouknow #mindblown")
+HASHTAGS_EXTRA = env("TT_HASHTAGS", "#دانستنی #حقایق_جالب" if LANG == "fa" else "#facts #didyouknow")
+CREDIT = " عکس‌ها: Pexels" if LANG == "fa" else " Photos: Pexels"       # Pexels API terms: credit Pexels
+LABELS = ({"fact": "واقعیت شماره {n}", "outro": "نوبت شماست"} if LANG == "fa"
+          else {"fact": "FACT #{n}", "outro": "YOUR TURN"})
 
 # ---- Video ----
 W, H, FPS = 1080, 1920, 30
@@ -37,7 +48,7 @@ GEMINI_RETRIES = int(env("GEMINI_RETRIES", "3"))
 GEMINI_RETRY_WAIT = float(env("GEMINI_RETRY_WAIT", "20"))
 GEMINI_STICKY = env("GEMINI_STICKY", "0") == "1"   # 1 = after a model failed, later calls in the same run start from the model that worked
 TTS_VOICE = env("TTS_VOICE", "Charon")     # try: Algenib (gravelly), Orus, Alnilam, Fenrir ...
-TTS_STYLE = env("TTS_STYLE", "Say in a gripping, calm, slightly mysterious documentary-narrator voice at a brisk, engaging pace")
+TTS_STYLE = env("TTS_STYLE", "Say in a gripping, calm, slightly mysterious documentary-narrator voice at a brisk, engaging pace")   # Persian voice quality is untested
 
 # ---- Voice FX (ffmpeg) ----
 VOICE_PITCH = float(env("VOICE_PITCH", "1.0"))   # <1 = deeper (e.g. 0.92). 1.0 = untouched
@@ -55,7 +66,7 @@ TEXT_TOP_MIN = 0.145                          # text never starts above this hei
 SCRIM = float(env("SCRIM", "0.6"))           # soft dark gradient at the top for readability, 0 (off) - 1
 SCRIM_HEIGHT = 0.5                           # how far down the gradient reaches (fraction of height)
 TEXT_ANIM = 40                               # text slides up this many pixels while it fades in
-CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "@TrueFactsVault")   # faint watermark at the top of every video; set it to "-" to turn it off
+CHANNEL_NAME = os.environ.get("CHANNEL_NAME") or "@TrueFactsVault"   # faint watermark at the top of every video; "-" turns it off
 WATERMARK_OPACITY = float(env("WATERMARK_OPACITY", "0.45"))        # 0 (invisible) - 1 (solid)
 WATERMARK_SIZE = int(env("WATERMARK_SIZE", "46"))
 WATERMARK_Y = float(env("WATERMARK_Y", "0.088"))                   # vertical position (fraction of height), just under the progress bar
